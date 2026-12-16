@@ -40,6 +40,8 @@ function finding(id: string, severityClass: string, score: number): unknown {
   };
 }
 
+const noMaliciousPackages = JSON.stringify({ data: [] });
+
 const analyses = page([
   { id: "a1", status: "completed", created_on: "2026-11-24T10:00:00Z" },
   { id: "a2", status: "completed", created_on: "2026-11-25T10:00:00Z" },
@@ -54,6 +56,19 @@ describe("get_findings", () => {
         finding("CVE-2021-23337", "HIGH", 7.2),
         finding("CVE-2021-44906", "CRITICAL", 9.8),
       ]),
+      JSON.stringify({
+        data: [
+          {
+            AdvisoryId: "MAL-2024-1",
+            AffectedDependency: "evil-pkg",
+            AffectedVersion: "1.0.0",
+            DirectDependency: false,
+            Summary: "Malicious code in evil-pkg (npm)",
+            Details: "The package runs a postinstall script.",
+            References: ["https://example.com/MAL-2024-1"],
+          },
+        ],
+      }),
     ]);
 
     const result = await client.callTool({
@@ -61,9 +76,10 @@ describe("get_findings", () => {
       arguments: { project_id: "p1" },
     });
 
-    expect(urls[1]).toBe(
+    expect(urls.slice(1)).toEqual([
       "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=.&page=0&entries_per_page=100",
-    );
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities/malicious-packages?workspace=.",
+    ]);
     expect(result.structuredContent).toEqual({
       analysis_id: "a2",
       total: 2,
@@ -83,6 +99,14 @@ describe("get_findings", () => {
           description: "CVE-2021-23337 description",
         },
       ],
+      malicious_packages: [
+        {
+          advisory: "MAL-2024-1",
+          dependency: "evil-pkg@1.0.0",
+          direct: false,
+          summary: "Malicious code in evil-pkg (npm)",
+        },
+      ],
     });
   });
 
@@ -94,6 +118,7 @@ describe("get_findings", () => {
         finding("CVE-2", "HIGH", 7),
         finding("CVE-3", "MEDIUM", 5),
       ]),
+      noMaliciousPackages,
     ]);
 
     const result = await client.callTool({
@@ -104,6 +129,7 @@ describe("get_findings", () => {
     expect(result.structuredContent).toMatchObject({
       total: 3,
       findings: [{ vulnerability: "CVE-2" }, { vulnerability: "CVE-3" }],
+      malicious_packages: [],
     });
   });
 
