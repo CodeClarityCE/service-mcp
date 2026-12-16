@@ -75,6 +75,11 @@ pnpm type-check
 pnpm build         # CommonJS in dist/
 ```
 
+`pnpm test:integration` calls every tool on a real instance, with the same three variables as the server. The
+organization needs a project whose most recent ended analysis has findings, such as the dev stack's after an
+analysis. Set `CODECLARITY_OTHER_TOKEN` to a `read` token of another organization to also check that the server
+refuses it. Without the three variables, the tests are skipped.
+
 ## Contributing
 
 If you'd like to contribute code or documentation, please see [CONTRIBUTING.md](https://github.com/CodeClarityCE/codeclarity-dev/blob/main/CONTRIBUTING.md) for guidelines on how to do so.
