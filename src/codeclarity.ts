@@ -117,6 +117,17 @@ export interface Fix {
   }[];
 }
 
+/** Why an organization does not treat a vulnerability instance as one to fix. */
+export interface VulnerabilityException {
+  // not_affected, false_positive or accepted_risk.
+  kind: string;
+  // One of the five VEX justifications for not_affected; null for the other kinds.
+  justification: string | null;
+  statement: string;
+  // null when it never expires.
+  expires_on: string | null;
+}
+
 /** A vulnerability as the organization knows it, and the projects it affects. */
 export interface Vulnerability {
   vulnerability_id: string;
@@ -148,7 +159,8 @@ export interface Vulnerability {
       workspace: string;
       prod: boolean;
       fixed_version: string | null;
-      excluded_by_policy: boolean;
+      // null when no exception applies.
+      exception: VulnerabilityException | null;
     }[];
   }[];
 }
@@ -323,13 +335,13 @@ export class CodeClarityClient {
    * @throws {ApiError} If the API refuses the token, or knows no such vulnerability
    *
    * @param vulnerabilityId The vulnerability's id, such as CVE-2021-44906 or a GHSA id
-   * @returns the vulnerability and the organization's projects it affects
+   * @returns the vulnerability and the organization's projects it affects, excepted instances included
    */
   async vulnerability(vulnerabilityId: string): Promise<Vulnerability> {
-    const answer = await this.get<{ data: Vulnerability }>([
-      "vulnerabilities",
-      vulnerabilityId,
-    ]);
+    const answer = await this.get<{ data: Vulnerability }>(
+      ["vulnerabilities", vulnerabilityId],
+      { show_excepted: "true" },
+    );
     return answer.data;
   }
 
