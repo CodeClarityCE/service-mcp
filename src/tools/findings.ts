@@ -47,7 +47,7 @@ export class GetFindingsTool extends AnalysisResultsTool {
       "get_findings",
       {
         description:
-          "List the vulnerabilities an analysis found in a project's dependencies, the most serious first, and the malicious packages it found apart from them. By default reads the project's most recent ended analysis.",
+          "List the vulnerabilities an analysis found in a project's dependencies, the most serious first, and the malicious packages it found apart from them. By default reads the project's most recent ended analysis. Leaves out, as the API does by default, the findings an exception covers, that another source contradicts or that their source retired, and reads one workspace only: so an empty list does not mean the project has no vulnerability at all.",
         inputSchema: z.object({
           ...AnalysisResultsTool.targetInput,
           min_severity: z
@@ -66,7 +66,9 @@ export class GetFindingsTool extends AnalysisResultsTool {
             .describe("the analysis the findings come from"),
           total: z
             .number()
-            .describe("how many findings the analysis has in all"),
+            .describe(
+              "how many findings the workspace has before min_severity, without the excepted, contradicted and retired ones",
+            ),
           findings: z.array(findingSchema),
           malicious_packages: z
             .array(maliciousPackageSchema)
