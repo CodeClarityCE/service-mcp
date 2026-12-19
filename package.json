@@ -19,7 +19,8 @@
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run --exclude src/integration.test.ts",
+    "test:integration": "vitest run src/integration.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
