@@ -61,6 +61,15 @@ export interface Finding {
   Description: string;
 }
 
+/** A package version flagged as malicious, which the API lists apart from vulnerabilities. */
+export interface MaliciousPackage {
+  AdvisoryId: string;
+  AffectedDependency: string;
+  AffectedVersion: string;
+  DirectDependency: boolean;
+  Summary?: string;
+}
+
 /** A license an analysis found, with the dependencies under it. */
 export interface License {
   id: string;
@@ -239,6 +248,34 @@ export class CodeClarityClient {
       ["projects", projectId, "analysis", analysisId, "vulnerabilities"],
       { workspace },
     );
+  }
+
+  /**
+   * Lists the malicious packages an analysis found in a workspace
+   * @throws {ApiError} If the API refuses the token, or the analysis is not the organization's
+   *
+   * @param projectId The id of the project
+   * @param analysisId The id of one of its analyses
+   * @param workspace The workspace, such as "." for the project's root
+   * @returns the malicious packages, empty for an analysis made before the API listed them apart
+   */
+  async maliciousPackages(
+    projectId: string,
+    analysisId: string,
+    workspace: string,
+  ): Promise<MaliciousPackage[]> {
+    const answer = await this.get<{ data: MaliciousPackage[] }>(
+      [
+        "projects",
+        projectId,
+        "analysis",
+        analysisId,
+        "vulnerabilities",
+        "malicious-packages",
+      ],
+      { workspace },
+    );
+    return answer.data;
   }
 
   /**

@@ -1,6 +1,6 @@
 import { type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type Finding } from "../codeclarity";
+import { type Finding, type MaliciousPackage } from "../codeclarity";
 import { AnalysisResultsTool } from "./analysis-results-tool";
 
 /** How serious a finding is, as the API classes it. */
@@ -27,6 +27,14 @@ const findingSchema = z.object({
 });
 type FindingSummary = z.infer<typeof findingSchema>;
 
+const maliciousPackageSchema = z.object({
+  advisory: z.string().describe("such as MAL-2025-1234"),
+  dependency: z.string().describe("the malicious package, as name@version"),
+  direct: z.boolean().describe("true when the project depends on it itself"),
+  summary: z.string().nullable(),
+});
+type MaliciousPackageSummary = z.infer<typeof maliciousPackageSchema>;
+
 /** get_findings: lists the vulnerabilities of an analysis, the most serious first. */
 export class GetFindingsTool extends AnalysisResultsTool {
   /**
@@ -39,7 +47,7 @@ export class GetFindingsTool extends AnalysisResultsTool {
       "get_findings",
       {
         description:
-          "List the vulnerabilities an analysis found in a project's dependencies, the most serious first. By default reads the project's most recent ended analysis.",
+          "List the vulnerabilities an analysis found in a project's dependencies, the most serious first, and the malicious packages it found apart from them. By default reads the project's most recent ended analysis. Leaves out, as the API does by default, the findings an exception covers, that another source contradicts or that their source retired, and reads one workspace only: so an empty list does not mean the project has no vulnerability at all.",
         inputSchema: z.object({
           ...AnalysisResultsTool.targetInput,
           min_severity: z
@@ -58,8 +66,15 @@ export class GetFindingsTool extends AnalysisResultsTool {
             .describe("the analysis the findings come from"),
           total: z
             .number()
-            .describe("how many findings the analysis has in all"),
+            .describe(
+              "how many findings the workspace has before min_severity, without the excepted, contradicted and retired ones",
+            ),
           findings: z.array(findingSchema),
+          malicious_packages: z
+            .array(maliciousPackageSchema)
+            .describe(
+              "packages known to be malicious, whatever min_severity is: remove them, do not upgrade them",
+            ),
         }),
         annotations: this.annotations("Get findings"),
       },
@@ -70,6 +85,14 @@ export class GetFindingsTool extends AnalysisResultsTool {
           .catch((error: unknown) => {
             throw this.readError(
               `the findings of analysis ${analysis.id}`,
+              error,
+            );
+          });
+        const maliciousPackages = await this.client
+          .maliciousPackages(project_id, analysis.id, workspace)
+          .catch((error: unknown) => {
+            throw this.readError(
+              `the malicious packages of analysis ${analysis.id}`,
               error,
             );
           });
@@ -84,6 +107,9 @@ export class GetFindingsTool extends AnalysisResultsTool {
           analysis_id: analysis.id,
           total: findings.length,
           findings: kept,
+          malicious_packages: maliciousPackages.map((maliciousPackage) =>
+            this.maliciousPackageSummary(maliciousPackage),
+          ),
         });
       },
     );
@@ -105,6 +131,23 @@ export class GetFindingsTool extends AnalysisResultsTool {
           `${affected.AffectedDependency}@${affected.AffectedVersion}`,
       ),
       description: finding.Description,
+    };
+  }
+
+  /**
+   * Keeps what an assistant needs of a malicious package, without its details and references
+   *
+   * @param maliciousPackage The malicious package as the API sent it
+   * @returns the malicious package's summary
+   */
+  private maliciousPackageSummary(
+    maliciousPackage: MaliciousPackage,
+  ): MaliciousPackageSummary {
+    return {
+      advisory: maliciousPackage.AdvisoryId,
+      dependency: `${maliciousPackage.AffectedDependency}@${maliciousPackage.AffectedVersion}`,
+      direct: maliciousPackage.DirectDependency,
+      summary: maliciousPackage.Summary ?? null,
     };
   }
 

@@ -47,16 +47,16 @@ Without Docker, Node 22 or later runs it: `pnpm install && pnpm build`, then `no
 
 Every tool only reads, and returns a summary of the API's answer:
 
-| Tool                 | What it returns                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `whoami`             | the organization the token reads, and how many projects it has                           |
-| `list_projects`      | the organization's projects, each with its most recent analysis                          |
-| `list_analyses`      | a project's analyses, the most recent first: status, branch, tag, failure reason         |
-| `get_findings`       | an analysis's vulnerabilities, the most serious first, down to `min_severity`            |
-| `list_licenses`      | an analysis's licenses and the dependencies under each, the policy violations first      |
-| `explain_dependency` | one dependency: license, latest version, vulnerabilities and the import paths to it      |
-| `fix_next`           | the organization's upgrades that fix the most first, each with its command               |
-| `get_vulnerability`  | one vulnerability: severity, EPSS, CISA listing, fixed versions and the projects it hits |
+| Tool                 | What it returns                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `whoami`             | the organization the token reads, and how many projects it has                                            |
+| `list_projects`      | the organization's projects, each with its most recent analysis                                           |
+| `list_analyses`      | a project's analyses, the most recent first: status, branch, tag, failure reason                          |
+| `get_findings`       | an analysis's vulnerabilities, the most serious first, down to `min_severity`, and its malicious packages |
+| `list_licenses`      | an analysis's licenses and the dependencies under each, the policy violations first                       |
+| `explain_dependency` | one dependency: license, latest version, vulnerabilities and the import paths to it                       |
+| `fix_next`           | the organization's upgrades that fix the most first, each with its command                                |
+| `get_vulnerability`  | one vulnerability: severity, EPSS, CISA listing, fixed versions and the projects it hits                  |
 
 `get_findings`, `list_licenses` and `explain_dependency` take a `project_id`, and read its most recent ended
 analysis unless `analysis_id` names another one, in the workspace `.` unless `workspace` names another one.
@@ -74,6 +74,11 @@ pnpm lint:check    # eslint, with the api's rules
 pnpm type-check
 pnpm build         # CommonJS in dist/
 ```
+
+`pnpm test:integration` calls every tool on a real instance, with the same three variables as the server. The
+organization needs a project whose most recent ended analysis has findings, such as the dev stack's after an
+analysis. Set `CODECLARITY_OTHER_TOKEN` to a `read` token of another organization to also check that the server
+refuses it. Without the three variables, the tests are skipped.
 
 ## Contributing
 
