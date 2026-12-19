@@ -21,7 +21,7 @@ updates:
       # TypeScript 7.0 breaks the build; see CodeClarityCE/codeclarity-dev#209.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # The types follow package.json's engines (Node 22), not the latest Node.
+      # The package supports Node >=22, so its types stay on 22.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
