@@ -40,6 +40,18 @@ function finding(id: string, severityClass: string, score: number): unknown {
   };
 }
 
+/**
+ * Builds the API's answer listing an analysis's workspaces
+ *
+ * @param names The workspaces
+ * @returns the answer
+ */
+function workspaces(...names: string[]): string {
+  return JSON.stringify({
+    data: { workspaces: names, package_manager: "NPM" },
+  });
+}
+
 const noMaliciousPackages = JSON.stringify({ data: [] });
 
 const analyses = page([
@@ -52,6 +64,7 @@ describe("get_findings", () => {
   it("reads the most recent ended analysis, the most serious finding first", async () => {
     const { client, urls } = await connect(200, [
       analyses,
+      workspaces("."),
       page([
         finding("CVE-2021-23337", "HIGH", 7.2),
         finding("CVE-2021-44906", "CRITICAL", 9.8),
@@ -77,11 +90,13 @@ describe("get_findings", () => {
     });
 
     expect(urls.slice(1)).toEqual([
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/sbom/workspaces",
       "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=.&page=0&entries_per_page=100",
       "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities/malicious-packages?workspace=.",
     ]);
     expect(result.structuredContent).toEqual({
       analysis_id: "a2",
+      workspaces: ["."],
       total: 2,
       findings: [
         {
@@ -89,6 +104,7 @@ describe("get_findings", () => {
           severity: "CRITICAL",
           score: 9.8,
           affected: ["minimist@1.2.5"],
+          workspaces: ["."],
           description: "CVE-2021-44906 description",
         },
         {
@@ -96,6 +112,7 @@ describe("get_findings", () => {
           severity: "HIGH",
           score: 7.2,
           affected: ["minimist@1.2.5"],
+          workspaces: ["."],
           description: "CVE-2021-23337 description",
         },
       ],
@@ -105,14 +122,87 @@ describe("get_findings", () => {
           dependency: "evil-pkg@1.0.0",
           direct: false,
           summary: "Malicious code in evil-pkg (npm)",
+          workspaces: ["."],
         },
       ],
+    });
+  });
+
+  it("lists a vulnerability once with every workspace it is in", async () => {
+    const maliciousPackage = JSON.stringify({
+      data: [
+        {
+          AdvisoryId: "MAL-2024-1",
+          AffectedDependency: "evil-pkg",
+          AffectedVersion: "1.0.0",
+          DirectDependency: false,
+        },
+      ],
+    });
+    const { client } = await connect(200, [
+      analyses,
+      workspaces(".", "tools"),
+      page([finding("CVE-1", "HIGH", 7)]),
+      maliciousPackage,
+      page([
+        {
+          ...(finding("CVE-1", "HIGH", 7) as object),
+          Affected: [
+            { AffectedDependency: "minimist", AffectedVersion: "0.0.8" },
+          ],
+        },
+        finding("CVE-2", "LOW", 2),
+      ]),
+      maliciousPackage,
+    ]);
+
+    const result = await client.callTool({
+      name: "get_findings",
+      arguments: { project_id: "p1" },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      workspaces: [".", "tools"],
+      total: 2,
+      findings: [
+        {
+          vulnerability: "CVE-1",
+          affected: ["minimist@1.2.5", "minimist@0.0.8"],
+          workspaces: [".", "tools"],
+        },
+        { vulnerability: "CVE-2", workspaces: ["tools"] },
+      ],
+      malicious_packages: [
+        { dependency: "evil-pkg@1.0.0", workspaces: [".", "tools"] },
+      ],
+    });
+  });
+
+  it("reads only the workspace asked for", async () => {
+    const { client, urls } = await connect(200, [
+      analyses,
+      page([finding("CVE-1", "HIGH", 7)]),
+      noMaliciousPackages,
+    ]);
+
+    const result = await client.callTool({
+      name: "get_findings",
+      arguments: { project_id: "p1", workspace: "tools" },
+    });
+
+    expect(urls[1]).toBe(
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=tools&page=0&entries_per_page=100",
+    );
+    expect(result.structuredContent).toMatchObject({
+      workspaces: ["tools"],
+      total: 1,
     });
   });
 
   it("keeps only the findings at or above min_severity", async () => {
     const { client } = await connect(200, [
       analyses,
+      workspaces("."),
       page([
         finding("CVE-1", "LOW", 2),
         finding("CVE-2", "HIGH", 7),

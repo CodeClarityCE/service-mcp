@@ -116,6 +116,7 @@ describe.skipIf(!configured)("every tool, on a real instance", () => {
 
     expect(findings["total"]).toBeGreaterThan(0);
     expect(findings["malicious_packages"]).toBeInstanceOf(Array);
+    expect(findings["workspaces"]).toContain(".");
   });
 
   it("list_licenses lists the project's licenses", async () => {
@@ -136,6 +137,7 @@ describe.skipIf(!configured)("every tool, on a real instance", () => {
       `${String(explanation["name"])}@${String(explanation["version"])}`,
     ).toBe(target.dependency);
     expect(explanation["vulnerabilities"]).toContain(target.vulnerabilityId);
+    expect(explanation["workspace"]).toBeTypeOf("string");
   });
 
   it("fix_next lists the organization's fixes", async () => {

@@ -1,6 +1,6 @@
 import { type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { type Dependency, type GraphNode } from "../codeclarity";
+import { ApiError, type Dependency, type GraphNode } from "../codeclarity";
 import { AnalysisResultsTool } from "./analysis-results-tool";
 
 // The graph's node for the workspace itself, which imports the direct dependencies.
@@ -35,7 +35,7 @@ export class ExplainDependencyTool extends AnalysisResultsTool {
       "explain_dependency",
       {
         description:
-          "Explain one dependency of a project: its license, latest version, vulnerabilities, and the import paths from the project that bring it in. By default reads the project's most recent ended analysis.",
+          "Explain one dependency of a project: its license, latest version, vulnerabilities, and the import paths from the project that bring it in. By default reads the project's most recent ended analysis, and looks for the dependency in every workspace of it unless workspace names one.",
         inputSchema: z.object({
           ...AnalysisResultsTool.targetInput,
           dependency: z
@@ -46,6 +46,12 @@ export class ExplainDependencyTool extends AnalysisResultsTool {
         }),
         outputSchema: z.object({
           analysis_id: z.string(),
+          workspace: z.string().describe("the workspace explained"),
+          also_in: z
+            .array(z.string())
+            .describe(
+              "the other workspaces that have it, to explain with workspace",
+            ),
           ...dependencySchema.shape,
           paths: z
             .array(z.string())
@@ -60,33 +66,72 @@ export class ExplainDependencyTool extends AnalysisResultsTool {
       },
       async ({ project_id, analysis_id, workspace, dependency }) => {
         const analysis = await this.endedAnalysis(project_id, analysis_id);
-        const [details, graph] = await Promise.all([
-          this.client.dependency(
-            project_id,
-            analysis.id,
-            workspace,
-            dependency,
-          ),
-          this.client.dependencyGraph(
-            project_id,
-            analysis.id,
-            workspace,
-            dependency,
-          ),
-        ]).catch((error: unknown) => {
-          throw this.readError(
-            `dependency ${dependency} of analysis ${analysis.id}`,
-            error,
+        const workspaces = await this.workspaces(
+          project_id,
+          analysis.id,
+          workspace,
+        );
+        const found: { workspace: string; details: Dependency }[] = [];
+        for (const readWorkspace of workspaces) {
+          const details = await this.client
+            .dependency(project_id, analysis.id, readWorkspace, dependency)
+            .catch((error: unknown) => {
+              // Another workspace may have it; only a lone workspace says it is missing.
+              if (workspace === undefined && this.isMissing(error)) {
+                return undefined;
+              }
+              throw this.readError(
+                `dependency ${dependency} of analysis ${analysis.id}`,
+                error,
+              );
+            });
+          if (details !== undefined) {
+            found.push({ workspace: readWorkspace, details });
+          }
+        }
+        const [explained, ...others] = found;
+        if (explained === undefined) {
+          throw new Error(
+            `no workspace of analysis ${analysis.id} has ${dependency}`,
           );
-        });
+        }
+        const graph = await this.client
+          .dependencyGraph(
+            project_id,
+            analysis.id,
+            explained.workspace,
+            dependency,
+          )
+          .catch((error: unknown) => {
+            throw this.readError(
+              `the import paths of ${dependency} in analysis ${analysis.id}`,
+              error,
+            );
+          });
         const paths = this.importPaths(graph, dependency);
         return this.result({
           analysis_id: analysis.id,
-          ...this.summary(details),
+          workspace: explained.workspace,
+          also_in: others.map((other) => other.workspace),
+          ...this.summary(explained.details),
           paths: paths.slice(0, maxPaths),
           paths_truncated: paths.length > maxPaths,
         });
       },
+    );
+  }
+
+  /**
+   * Tells whether the API answered that the workspace has no such dependency
+   *
+   * @param error What reading the dependency threw
+   * @returns true for the API's 404 EntityNotFound
+   */
+  private isMissing(error: unknown): boolean {
+    return (
+      error instanceof ApiError &&
+      error.status === 404 &&
+      error.code === "EntityNotFound"
     );
   }
 

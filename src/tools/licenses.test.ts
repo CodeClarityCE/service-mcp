@@ -42,12 +42,25 @@ function license(
   };
 }
 
+/**
+ * Builds the API's answer listing an analysis's workspaces
+ *
+ * @param names The workspaces
+ * @returns the answer
+ */
+function workspaces(...names: string[]): string {
+  return JSON.stringify({
+    data: { workspaces: names, package_manager: "NPM" },
+  });
+}
+
 describe("list_licenses", () => {
   it("lists the policy violations first, then the most used", async () => {
     const { client, urls } = await connect(200, [
       page([
         { id: "a1", status: "completed", created_on: "2026-11-25T10:00:00Z" },
       ]),
+      workspaces("."),
       page([
         license("ISC", false, ["inherits@2.0.3"]),
         license("MIT", false, ["lodash@4.17.20", "minimist@1.2.5"]),
@@ -60,11 +73,12 @@ describe("list_licenses", () => {
       arguments: { project_id: "p1" },
     });
 
-    expect(urls[1]).toBe(
+    expect(urls[2]).toBe(
       "http://cc.test/api/org/org-1/projects/p1/analysis/a1/licenses?workspace=.&page=0&entries_per_page=100",
     );
     expect(result.structuredContent).toEqual({
       analysis_id: "a1",
+      workspaces: ["."],
       licenses: [
         {
           id: "GPL-3.0",
@@ -72,6 +86,7 @@ describe("list_licenses", () => {
           category: "copy_left",
           compliance_violation: true,
           dependencies: ["readline@1.0.0"],
+          workspaces: ["."],
         },
         {
           id: "MIT",
@@ -79,6 +94,7 @@ describe("list_licenses", () => {
           category: "permissive",
           compliance_violation: false,
           dependencies: ["lodash@4.17.20", "minimist@1.2.5"],
+          workspaces: ["."],
         },
         {
           id: "ISC",
@@ -86,6 +102,34 @@ describe("list_licenses", () => {
           category: "permissive",
           compliance_violation: false,
           dependencies: ["inherits@2.0.3"],
+          workspaces: ["."],
+        },
+      ],
+    });
+  });
+
+  it("joins a license found in several workspaces", async () => {
+    const { client } = await connect(200, [
+      page([
+        { id: "a1", status: "completed", created_on: "2026-11-25T10:00:00Z" },
+      ]),
+      workspaces(".", "tools"),
+      page([license("MIT", false, ["lodash@4.17.20"])]),
+      page([license("MIT", false, ["lodash@4.17.20", "minimist@0.0.8"])]),
+    ]);
+
+    const result = await client.callTool({
+      name: "list_licenses",
+      arguments: { project_id: "p1" },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      workspaces: [".", "tools"],
+      licenses: [
+        {
+          id: "MIT",
+          dependencies: ["lodash@4.17.20", "minimist@0.0.8"],
+          workspaces: [".", "tools"],
         },
       ],
     });
