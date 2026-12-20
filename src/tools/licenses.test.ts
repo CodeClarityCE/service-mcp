@@ -79,6 +79,8 @@ describe("list_licenses", () => {
     expect(result.structuredContent).toEqual({
       analysis_id: "a1",
       workspaces: ["."],
+      total: 3,
+      truncated: false,
       licenses: [
         {
           id: "GPL-3.0",
@@ -105,6 +107,30 @@ describe("list_licenses", () => {
           workspaces: ["."],
         },
       ],
+    });
+  });
+
+  it("keeps the policy violations up to limit, and says it cut", async () => {
+    const { client } = await connect(200, [
+      page([
+        { id: "a1", status: "completed", created_on: "2026-11-25T10:00:00Z" },
+      ]),
+      workspaces("."),
+      page([
+        license("ISC", false, ["inherits@2.0.3"]),
+        license("GPL-3.0", true, ["readline@1.0.0"]),
+      ]),
+    ]);
+
+    const result = await client.callTool({
+      name: "list_licenses",
+      arguments: { project_id: "p1", limit: 1 },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: 2,
+      truncated: true,
+      licenses: [{ id: "GPL-3.0" }],
     });
   });
 

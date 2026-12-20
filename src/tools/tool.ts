@@ -3,10 +3,31 @@ import {
   type McpServer,
   type ToolAnnotations,
 } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import { type CodeClarityClient } from "../codeclarity";
 
 /** A tool that changes nothing and reads only the organization, through the client. */
 export abstract class ReadOnlyTool {
+  /** The input that caps a list, so a large organization or monorepo does not fill the assistant's context. */
+  protected static readonly limitInput = {
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .default(50)
+      .describe("how many to return, at most 500"),
+  };
+
+  /** Says that a list was cut, as limitInput lets it be. */
+  protected static readonly truncatedOutput = {
+    truncated: z
+      .boolean()
+      .describe(
+        "true when limit left some out; ask again with a larger limit or a narrower filter",
+      ),
+  };
+
   /**
    * @param client The client the tool reads through
    */
@@ -32,6 +53,20 @@ export abstract class ReadOnlyTool {
       idempotentHint: true,
       openWorldHint: false,
     };
+  }
+
+  /**
+   * Keeps the first rows of a list, up to a limit
+   *
+   * @param rows The rows, in the order the tool returns them
+   * @param limit How many to keep
+   * @returns the rows kept, and whether any were left out
+   */
+  protected capped<Row>(
+    rows: Row[],
+    limit: number,
+  ): { rows: Row[]; truncated: boolean } {
+    return { rows: rows.slice(0, limit), truncated: rows.length > limit };
   }
 
   /**

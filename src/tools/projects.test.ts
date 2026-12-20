@@ -49,6 +49,8 @@ describe("list_projects", () => {
 
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toEqual({
+      total: 2,
+      truncated: false,
       projects: [
         {
           id: "p1",

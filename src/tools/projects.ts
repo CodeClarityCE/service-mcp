@@ -43,11 +43,16 @@ export class ListProjectsTool extends ReadOnlyTool {
             .string()
             .optional()
             .describe("only the projects whose name contains this text"),
+          ...ReadOnlyTool.limitInput,
         }),
-        outputSchema: z.object({ projects: z.array(projectSchema) }),
+        outputSchema: z.object({
+          total: z.number().describe("how many projects match, before limit"),
+          projects: z.array(projectSchema),
+          ...ReadOnlyTool.truncatedOutput,
+        }),
         annotations: this.annotations("List projects"),
       },
-      async ({ search }) => {
+      async ({ search, limit }) => {
         const projects = await this.client
           .projects(search)
           .catch((error: unknown) => {
@@ -56,8 +61,11 @@ export class ListProjectsTool extends ReadOnlyTool {
               error,
             );
           });
+        const { rows, truncated } = this.capped(projects, limit);
         return this.result({
-          projects: projects.map((project) => this.summary(project)),
+          total: projects.length,
+          projects: rows.map((project) => this.summary(project)),
+          truncated,
         });
       },
     );

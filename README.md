@@ -62,6 +62,15 @@ Every tool only reads, and returns a summary of the API's answer:
 analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and one per
 nested project, unless `workspace` names one.
 
+`list_projects`, `list_analyses`, `get_findings` and `list_licenses` return at most `limit` rows (50 by default, at
+most 500), so a large organization or monorepo does not fill the assistant's context. They say `truncated: true`
+when the limit left some out, and `total` counts them all. `get_findings` keeps every malicious package whatever the
+limit.
+
+Like the web app, `get_findings` leaves out the findings an exception covers, that another source contradicts or that
+every source retired. Its `hidden` output counts them per reason, so an empty list does not read as a clean project,
+and `show_hidden: true` lists them too, each with `hidden_because`.
+
 - Logs go to stderr as JSON; stdout carries only MCP messages.
 - The server exits with code 1, naming every missing variable, when one of the three is not set.
 - An instance with a private CA: point `NODE_EXTRA_CA_CERTS` at the CA certificate.
