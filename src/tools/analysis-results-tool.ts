@@ -5,9 +5,9 @@ import { ReadOnlyTool } from "./tool";
 // The statuses of an analysis that has results, as the CLI reads them.
 const endedStatuses = new Set(["completed", "finished", "success"]);
 
-/** A tool that reads the results of one analysis of a project, in one workspace. */
+/** A tool that reads the results of one analysis of a project, in one workspace or all of them. */
 export abstract class AnalysisResultsTool extends ReadOnlyTool {
-  /** The inputs that name the results: a project, one of its analyses, a workspace. */
+  /** The inputs that name the results: a project, one of its analyses, and optionally one workspace. */
   protected static readonly targetInput = {
     project_id: z.string().describe("the project's id, from list_projects"),
     analysis_id: z
@@ -18,9 +18,39 @@ export abstract class AnalysisResultsTool extends ReadOnlyTool {
       ),
     workspace: z
       .string()
-      .default(".")
-      .describe('the workspace, "." for the project\'s root'),
+      .optional()
+      .describe(
+        'one workspace, such as "." for the project\'s root; by default every workspace of the analysis',
+      ),
   };
+
+  /**
+   * Names the workspaces to read: the one asked for, or every workspace of the analysis
+   * @throws {Error} If the workspaces cannot be read, or the analysis has none
+   *
+   * @param projectId The id of the project
+   * @param analysisId The id of the analysis
+   * @param workspace The workspace asked for, or undefined for all of them
+   * @returns the workspaces
+   */
+  protected async workspaces(
+    projectId: string,
+    analysisId: string,
+    workspace: string | undefined,
+  ): Promise<string[]> {
+    if (workspace !== undefined) {
+      return [workspace];
+    }
+    const workspaces = await this.client
+      .workspaces(projectId, analysisId)
+      .catch((error: unknown) => {
+        throw this.readError(`the workspaces of analysis ${analysisId}`, error);
+      });
+    if (workspaces.length === 0) {
+      throw new Error(`analysis ${analysisId} has no workspace`);
+    }
+    return workspaces;
+  }
 
   /**
    * Finds the analysis whose results the tool reads, and refuses one that has none yet

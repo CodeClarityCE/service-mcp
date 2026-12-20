@@ -59,7 +59,8 @@ Every tool only reads, and returns a summary of the API's answer:
 | `get_vulnerability`  | one vulnerability: severity, EPSS, CISA listing, fixed versions and the projects it hits                  |
 
 `get_findings`, `list_licenses` and `explain_dependency` take a `project_id`, and read its most recent ended
-analysis unless `analysis_id` names another one, in the workspace `.` unless `workspace` names another one.
+analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and one per
+nested project, unless `workspace` names one.
 
 - Logs go to stderr as JSON; stdout carries only MCP messages.
 - The server exits with code 1, naming every missing variable, when one of the three is not set.

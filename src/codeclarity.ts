@@ -231,6 +231,26 @@ export class CodeClarityClient {
   }
 
   /**
+   * Lists the workspaces of an analysis, such as "." for the project's root and one per nested project
+   * @throws {ApiError} If the API refuses the token, or the analysis is not the organization's
+   *
+   * @param projectId The id of the project
+   * @param analysisId The id of one of its analyses
+   * @returns the workspaces, in the API's order
+   */
+  async workspaces(projectId: string, analysisId: string): Promise<string[]> {
+    const answer = await this.get<{ data: { workspaces: string[] } }>([
+      "projects",
+      projectId,
+      "analysis",
+      analysisId,
+      "sbom",
+      "workspaces",
+    ]);
+    return answer.data.workspaces;
+  }
+
+  /**
    * Lists the vulnerabilities an analysis found in a workspace
    * @throws {ApiError} If the API refuses the token, or the analysis is not the organization's
    *
