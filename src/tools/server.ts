@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { type CodeClarityClient } from "../codeclarity";
 import { ListAnalysesTool } from "./analyses";
+import { ListDependenciesTool } from "./dependencies";
 import { ExplainDependencyTool } from "./explain";
 import { GetFindingsTool } from "./findings";
 import { FixNextTool } from "./fix-next";
@@ -34,6 +35,7 @@ export function createServer(
     new ListAnalysesTool(client),
     new GetFindingsTool(client),
     new ListLicensesTool(client),
+    new ListDependenciesTool(client),
     new ExplainDependencyTool(client),
     new FixNextTool(client),
     new GetVulnerabilityTool(client),
