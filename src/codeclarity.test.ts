@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { ApiError, CodeClarityClient } from "./codeclarity";
+import { ApiError, CodeClarityClient, SbomFilter } from "./codeclarity";
 
 let server: Server | undefined;
 
@@ -71,6 +71,24 @@ describe("CodeClarityClient", () => {
       "/org/org-1/projects?search_key=app&page=0&entries_per_page=100",
       "/org/org-1/projects?search_key=app&page=1&entries_per_page=100",
     ]);
+  });
+
+  it("asks for a workspace's SBOM with its search and filters", async () => {
+    const api = await fakeApi(
+      200,
+      '{"data":[{"name":"qs","version":"6.7.0"}],"page":0,"total_pages":1,"total_entries":1}',
+    );
+
+    const entries = await new CodeClarityClient(
+      api.url,
+      "org-1",
+      "ccot_test",
+    ).sbom("p1", "a1", ".", "qs", [SbomFilter.Direct, SbomFilter.Outdated]);
+
+    expect(entries).toEqual([{ name: "qs", version: "6.7.0" }]);
+    expect(api.requests[0]?.url).toBe(
+      "/org/org-1/projects/p1/analysis/a1/sbom?workspace=.&search_key=qs&active_filters=user_installed%2Coutdated&page=0&entries_per_page=100",
+    );
   });
 
   it("keeps the API's error message", async () => {
