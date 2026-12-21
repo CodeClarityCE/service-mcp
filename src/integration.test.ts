@@ -127,6 +127,24 @@ describe.skipIf(!configured)("every tool, on a real instance", () => {
     expect(licenses.length).toBeGreaterThan(0);
   });
 
+  it("list_dependencies finds an affected dependency", async () => {
+    const name = target.dependency.slice(0, target.dependency.lastIndexOf("@"));
+    const { total, dependencies } = (await call(client, "list_dependencies", {
+      project_id: target.projectId,
+      search: name,
+    })) as {
+      total: number;
+      dependencies: { name: string; version: string }[];
+    };
+
+    expect(total).toBeGreaterThan(0);
+    expect(
+      dependencies.map(
+        (dependency) => `${dependency.name}@${dependency.version}`,
+      ),
+    ).toContain(target.dependency);
+  });
+
   it("explain_dependency explains an affected dependency", async () => {
     const explanation = await call(client, "explain_dependency", {
       project_id: target.projectId,
