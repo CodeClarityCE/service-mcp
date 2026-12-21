@@ -143,28 +143,33 @@ describe("get_findings", () => {
         },
       ],
     });
-    const { client } = await connect(200, [
-      analyses,
-      workspaces(".", "tools"),
-      page([finding("CVE-1", "HIGH", 7)]),
-      maliciousPackage,
-      page([
-        {
-          ...(finding("CVE-1", "HIGH", 7) as object),
-          Affected: [
-            { AffectedDependency: "minimist", AffectedVersion: "0.0.8" },
-          ],
-        },
-        finding("CVE-2", "LOW", 2),
-      ]),
-      maliciousPackage,
-    ]);
+    const { client, urls } = await connect(200, (url) => {
+      if (url.includes("/analyses?")) return analyses;
+      if (url.endsWith("/sbom/workspaces")) return workspaces(".", "tools");
+      if (url.includes("/malicious-packages")) return maliciousPackage;
+      return url.includes("workspace=tools")
+        ? page([
+            {
+              ...(finding("CVE-1", "HIGH", 7) as object),
+              Affected: [
+                { AffectedDependency: "minimist", AffectedVersion: "0.0.8" },
+              ],
+            },
+            finding("CVE-2", "LOW", 2),
+          ])
+        : page([finding("CVE-1", "HIGH", 7)]);
+    });
 
     const result = await client.callTool({
       name: "get_findings",
       arguments: { project_id: "p1" },
     });
 
+    // Both workspaces' findings are asked for before either one's malicious packages.
+    expect(urls.slice(2, 4)).toEqual([
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=.&page=0&entries_per_page=100",
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=tools&page=0&entries_per_page=100",
+    ]);
     expect(result.structuredContent).toMatchObject({
       workspaces: [".", "tools"],
       total: 2,
@@ -265,14 +270,14 @@ describe("get_findings", () => {
         hidden_counts: { contradicted, retired_all: 1 },
         excepted_instance_count: excepted,
       });
-    const { client } = await connect(200, [
-      analyses,
-      workspaces(".", "tools"),
-      pageWithHidden(2, 3),
-      noMaliciousPackages,
-      pageWithHidden(0, 1),
-      noMaliciousPackages,
-    ]);
+    const { client } = await connect(200, (url) => {
+      if (url.includes("/analyses?")) return analyses;
+      if (url.endsWith("/sbom/workspaces")) return workspaces(".", "tools");
+      if (url.includes("/malicious-packages")) return noMaliciousPackages;
+      return url.includes("workspace=tools")
+        ? pageWithHidden(0, 1)
+        : pageWithHidden(2, 3);
+    });
 
     const result = await client.callTool({
       name: "get_findings",

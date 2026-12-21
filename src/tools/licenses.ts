@@ -57,15 +57,21 @@ export class ListLicensesTool extends AnalysisResultsTool {
           workspace,
         );
         const licenses = new Map<string, LicenseSummary>();
-        for (const readWorkspace of workspaces) {
-          const workspaceLicenses = await this.client
-            .licenses(project_id, analysis.id, readWorkspace)
-            .catch((error: unknown) => {
-              throw this.readError(
-                `the licenses of workspace ${readWorkspace} of analysis ${analysis.id}`,
-                error,
-              );
-            });
+        const reads = await this.readEachWorkspace(
+          workspaces,
+          async (readWorkspace) => ({
+            readWorkspace,
+            workspaceLicenses: await this.client
+              .licenses(project_id, analysis.id, readWorkspace)
+              .catch((error: unknown) => {
+                throw this.readError(
+                  `the licenses of workspace ${readWorkspace} of analysis ${analysis.id}`,
+                  error,
+                );
+              }),
+          }),
+        );
+        for (const { readWorkspace, workspaceLicenses } of reads) {
           for (const license of workspaceLicenses) {
             const summary = this.summary(license, readWorkspace);
             const earlier = licenses.get(summary.id);

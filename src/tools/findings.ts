@@ -139,18 +139,35 @@ export class GetFindingsTool extends AnalysisResultsTool {
           retired_all: 0,
           excepted: 0,
         };
-        for (const readWorkspace of workspaces) {
-          const where = `workspace ${readWorkspace} of analysis ${analysis.id}`;
-          const workspaceFindings = await this.client
-            .findings(project_id, analysis.id, readWorkspace, show_hidden)
-            .catch((error: unknown) => {
-              throw this.readError(`the findings of ${where}`, error);
-            });
-          const workspaceMaliciousPackages = await this.client
-            .maliciousPackages(project_id, analysis.id, readWorkspace)
-            .catch((error: unknown) => {
-              throw this.readError(`the malicious packages of ${where}`, error);
-            });
+        const reads = await this.readEachWorkspace(
+          workspaces,
+          async (readWorkspace) => {
+            const where = `workspace ${readWorkspace} of analysis ${analysis.id}`;
+            const workspaceFindings = await this.client
+              .findings(project_id, analysis.id, readWorkspace, show_hidden)
+              .catch((error: unknown) => {
+                throw this.readError(`the findings of ${where}`, error);
+              });
+            const workspaceMaliciousPackages = await this.client
+              .maliciousPackages(project_id, analysis.id, readWorkspace)
+              .catch((error: unknown) => {
+                throw this.readError(
+                  `the malicious packages of ${where}`,
+                  error,
+                );
+              });
+            return {
+              readWorkspace,
+              workspaceFindings,
+              workspaceMaliciousPackages,
+            };
+          },
+        );
+        for (const {
+          readWorkspace,
+          workspaceFindings,
+          workspaceMaliciousPackages,
+        } of reads) {
           hidden = this.addHidden(hidden, workspaceFindings.hidden);
           for (const finding of workspaceFindings.findings) {
             this.merge(findings, this.summary(finding, readWorkspace), [

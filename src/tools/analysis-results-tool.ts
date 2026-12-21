@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { type AnalysisSummary } from "../codeclarity";
+import { mapConcurrently } from "./concurrently";
 import { ReadOnlyTool } from "./tool";
+
+// How many workspaces a tool reads at once: a monorepo answers faster without flooding the instance.
+const concurrentWorkspaceReads = 4;
 
 // The statuses of an analysis that has results, as the CLI reads them.
 const endedStatuses = new Set(["completed", "finished", "success"]);
@@ -50,6 +54,21 @@ export abstract class AnalysisResultsTool extends ReadOnlyTool {
       throw new Error(`analysis ${analysisId} has no workspace`);
     }
     return workspaces;
+  }
+
+  /**
+   * Reads each workspace, a few at once, and keeps the results in the workspaces' order
+   * @throws {Error} The first error a read throws
+   *
+   * @param workspaces The workspaces to read
+   * @param read Reads one workspace
+   * @returns the result of each workspace, in the order of workspaces
+   */
+  protected async readEachWorkspace<Result>(
+    workspaces: string[],
+    read: (workspace: string) => Promise<Result>,
+  ): Promise<Result[]> {
+    return mapConcurrently(workspaces, concurrentWorkspaceReads, read);
   }
 
   /**
