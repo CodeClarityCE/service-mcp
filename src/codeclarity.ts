@@ -124,6 +124,32 @@ export interface Dependency {
   severity_dist: Record<string, number>;
 }
 
+/** One row of a workspace's SBOM: a dependency, as the SBOM list sends it. */
+export interface SbomEntry {
+  name: string;
+  version: string;
+  // The newest version published, or "" when the analysis did not find it.
+  newest_release: string;
+  dev: boolean;
+  prod: boolean;
+  // How many times the workspace depends on it itself; 0 for a transitive dependency.
+  is_direct_count: number;
+  ecosystem?: string;
+  deprecated?: boolean;
+  deprecated_message?: string;
+  license?: string;
+}
+
+/** Which dependencies of a SBOM to list, as the API filters them. */
+export const SbomFilter = {
+  Direct: "user_installed",
+  Transitive: "not_user_installed",
+  Outdated: "outdated",
+  Deprecated: "deprecated",
+  Unlicensed: "unlicensed",
+} as const;
+export type SbomFilter = (typeof SbomFilter)[keyof typeof SbomFilter];
+
 /** A node of the dependency graph: a dependency, and the ones that import it. */
 export interface GraphNode {
   // name@version, or __VIRTUAL_ROOT__ for the workspace itself.
@@ -368,6 +394,37 @@ export class CodeClarityClient {
     return this.all<License>(
       ["projects", projectId, "analysis", analysisId, "licenses"],
       { workspace },
+    );
+  }
+
+  /**
+   * Lists the dependencies of an analysis's workspace, as its SBOM records them
+   * @throws {ApiError} If the API refuses the token, or the analysis is not the organization's
+   *
+   * @param projectId The id of the project
+   * @param analysisId The id of one of its analyses
+   * @param workspace The workspace, such as "." for the project's root
+   * @param search Only the dependencies whose name or version contains this text, or every one
+   * @param filters Only the dependencies that match every filter
+   * @returns the dependencies, in the API's order
+   */
+  async sbom(
+    projectId: string,
+    analysisId: string,
+    workspace: string,
+    search?: string,
+    filters: SbomFilter[] = [],
+  ): Promise<SbomEntry[]> {
+    const query: Record<string, string> = { workspace };
+    if (search !== undefined) {
+      query["search_key"] = search;
+    }
+    if (filters.length > 0) {
+      query["active_filters"] = filters.join(",");
+    }
+    return this.all<SbomEntry>(
+      ["projects", projectId, "analysis", analysisId, "sbom"],
+      query,
     );
   }
 

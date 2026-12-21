@@ -34,6 +34,7 @@ describe("McpApp", () => {
       "list_analyses",
       "get_findings",
       "list_licenses",
+      "list_dependencies",
       "explain_dependency",
       "fix_next",
       "get_vulnerability",
