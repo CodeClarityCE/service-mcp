@@ -60,7 +60,7 @@ Every tool only reads, and returns a summary of the API's answer:
 
 `get_findings`, `list_licenses` and `explain_dependency` take a `project_id`, and read its most recent ended
 analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and one per
-nested project, unless `workspace` names one.
+nested project, unless `workspace` names one. They read up to four workspaces at once.
 
 `list_projects`, `list_analyses`, `get_findings` and `list_licenses` return at most `limit` rows (50 by default, at
 most 500), so a large organization or monorepo does not fill the assistant's context. They say `truncated: true`
