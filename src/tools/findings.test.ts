@@ -98,6 +98,8 @@ describe("get_findings", () => {
       analysis_id: "a2",
       workspaces: ["."],
       total: 2,
+      hidden: null,
+      truncated: false,
       findings: [
         {
           vulnerability: "CVE-2021-44906",
@@ -106,6 +108,7 @@ describe("get_findings", () => {
           affected: ["minimist@1.2.5"],
           workspaces: ["."],
           description: "CVE-2021-44906 description",
+          hidden_because: [],
         },
         {
           vulnerability: "CVE-2021-23337",
@@ -114,6 +117,7 @@ describe("get_findings", () => {
           affected: ["minimist@1.2.5"],
           workspaces: ["."],
           description: "CVE-2021-23337 description",
+          hidden_because: [],
         },
       ],
       malicious_packages: [
@@ -220,6 +224,110 @@ describe("get_findings", () => {
       total: 3,
       findings: [{ vulnerability: "CVE-2" }, { vulnerability: "CVE-3" }],
       malicious_packages: [],
+    });
+  });
+
+  it("returns the most serious findings up to limit, and says it cut", async () => {
+    const { client } = await connect(200, [
+      analyses,
+      workspaces("."),
+      page([
+        finding("CVE-1", "LOW", 2),
+        finding("CVE-2", "CRITICAL", 9.8),
+        finding("CVE-3", "HIGH", 7),
+      ]),
+      noMaliciousPackages,
+    ]);
+
+    const result = await client.callTool({
+      name: "get_findings",
+      arguments: { project_id: "p1", limit: 2 },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: 3,
+      truncated: true,
+      findings: [{ vulnerability: "CVE-2" }, { vulnerability: "CVE-3" }],
+    });
+  });
+
+  it("counts what the default view hides, over every workspace", async () => {
+    /**
+     * Builds a page of findings that says what it left out
+     *
+     * @param contradicted The contradicted instances
+     * @param excepted The excepted instances
+     * @returns the page as the API sends it
+     */
+    const pageWithHidden = (contradicted: number, excepted: number): string =>
+      JSON.stringify({
+        ...(JSON.parse(page([])) as object),
+        hidden_counts: { contradicted, retired_all: 1 },
+        excepted_instance_count: excepted,
+      });
+    const { client } = await connect(200, [
+      analyses,
+      workspaces(".", "tools"),
+      pageWithHidden(2, 3),
+      noMaliciousPackages,
+      pageWithHidden(0, 1),
+      noMaliciousPackages,
+    ]);
+
+    const result = await client.callTool({
+      name: "get_findings",
+      arguments: { project_id: "p1" },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: 0,
+      hidden: { contradicted: 2, retired_all: 2, excepted: 4 },
+      findings: [],
+    });
+  });
+
+  it("lists the hidden findings with show_hidden, each saying why", async () => {
+    const hiddenFinding = {
+      ...(finding("CVE-1", "HIGH", 7) as object),
+      Affected: [
+        {
+          AffectedDependency: "minimist",
+          AffectedVersion: "1.2.5",
+          Hidden: "contradicted",
+        },
+        {
+          AffectedDependency: "minimist",
+          AffectedVersion: "0.0.8",
+          exception: {
+            kind: "accepted_risk",
+            justification: null,
+            statement: "Only used in tests",
+            expires_on: null,
+          },
+        },
+      ],
+    };
+    const { client, urls } = await connect(200, [
+      analyses,
+      page([hiddenFinding]),
+      noMaliciousPackages,
+    ]);
+
+    const result = await client.callTool({
+      name: "get_findings",
+      arguments: { project_id: "p1", workspace: ".", show_hidden: true },
+    });
+
+    expect(urls[1]).toBe(
+      "http://cc.test/api/org/org-1/projects/p1/analysis/a2/vulnerabilities?workspace=.&show_contradicted=true&show_retired=true&show_excepted=true&page=0&entries_per_page=100",
+    );
+    expect(result.structuredContent).toMatchObject({
+      findings: [
+        {
+          vulnerability: "CVE-1",
+          hidden_because: ["contradicted", "excepted"],
+        },
+      ],
     });
   });
 

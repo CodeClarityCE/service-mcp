@@ -27,16 +27,23 @@ export class ListAnalysesTool extends ReadOnlyTool {
       "list_analyses",
       {
         description:
-          "List a project's analyses, the most recent first, with their status, branch and failure reason.",
+          "List a project's analyses, the most recent first, with their status, branch and failure reason. Returns the most recent ones up to limit.",
         inputSchema: z.object({
           project_id: z
             .string()
             .describe("the project's id, from list_projects"),
+          ...ReadOnlyTool.limitInput,
         }),
-        outputSchema: z.object({ analyses: z.array(analysisSchema) }),
+        outputSchema: z.object({
+          total: z
+            .number()
+            .describe("how many analyses the project has, before limit"),
+          analyses: z.array(analysisSchema),
+          ...ReadOnlyTool.truncatedOutput,
+        }),
         annotations: this.annotations("List analyses"),
       },
-      async ({ project_id }) => {
+      async ({ project_id, limit }) => {
         const analyses = await this.client
           .analyses(project_id)
           .catch((error: unknown) => {
@@ -48,8 +55,11 @@ export class ListAnalysesTool extends ReadOnlyTool {
         const newestFirst = [...analyses].sort((left, right) =>
           right.created_on.localeCompare(left.created_on),
         );
+        const { rows, truncated } = this.capped(newestFirst, limit);
         return this.result({
-          analyses: newestFirst.map((analysis) => this.summary(analysis)),
+          total: analyses.length,
+          analyses: rows.map((analysis) => this.summary(analysis)),
+          truncated,
         });
       },
     );

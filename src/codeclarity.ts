@@ -57,8 +57,38 @@ export interface Project {
 export interface Finding {
   Vulnerability: string;
   Severity: { Severity: number; SeverityClass: string };
-  Affected: { AffectedDependency: string; AffectedVersion: string }[];
+  Affected: {
+    AffectedDependency: string;
+    AffectedVersion: string;
+    // Why the list hides this entry by default, contradicted or retired_all; absent when it does not.
+    Hidden?: string;
+    // The exception that covers this entry, which also hides it by default; absent when none does.
+    exception?: VulnerabilityException;
+  }[];
   Description: string;
+}
+
+/** How many vulnerability instances the list leaves out by default, per reason. */
+export interface HiddenCounts {
+  // Every source match is contradicted by a source of another origin.
+  contradicted: number;
+  // Every source that recorded the instance retired it.
+  retired_all: number;
+  // An exception of the organization covers the instance.
+  excepted: number;
+}
+
+/** The vulnerabilities of one workspace, and how many the default list leaves out. */
+export interface WorkspaceFindings {
+  findings: Finding[];
+  // null when the instance does not report what it leaves out.
+  hidden: HiddenCounts | null;
+}
+
+/** A page of the list of vulnerabilities, which also says what it leaves out. */
+interface FindingsPage extends Page<Finding> {
+  hidden_counts?: { contradicted?: number; retired_all?: number };
+  excepted_instance_count?: number;
 }
 
 /** A package version flagged as malicious, which the API lists apart from vulnerabilities. */
@@ -251,23 +281,46 @@ export class CodeClarityClient {
   }
 
   /**
-   * Lists the vulnerabilities an analysis found in a workspace
+   * Lists the vulnerabilities an analysis found in a workspace, and counts the ones the list leaves out by default
    * @throws {ApiError} If the API refuses the token, or the analysis is not the organization's
    *
    * @param projectId The id of the project
    * @param analysisId The id of one of its analyses
    * @param workspace The workspace, such as "." for the project's root
-   * @returns the findings, in the API's order
+   * @param showHidden Whether to list the contradicted, retired and excepted findings too
+   * @returns the findings in the API's order, and the counts of the hidden ones
    */
   async findings(
     projectId: string,
     analysisId: string,
     workspace: string,
-  ): Promise<Finding[]> {
-    return this.all<Finding>(
+    showHidden = false,
+  ): Promise<WorkspaceFindings> {
+    const query: Record<string, string> = showHidden
+      ? {
+          workspace,
+          show_contradicted: "true",
+          show_retired: "true",
+          show_excepted: "true",
+        }
+      : { workspace };
+    const { items, first } = await this.pages<FindingsPage>(
       ["projects", projectId, "analysis", analysisId, "vulnerabilities"],
-      { workspace },
+      query,
     );
+    const counts = first.hidden_counts;
+    const excepted = first.excepted_instance_count;
+    return {
+      findings: items,
+      hidden:
+        counts === undefined || excepted === undefined
+          ? null
+          : {
+              contradicted: counts.contradicted ?? 0,
+              retired_all: counts.retired_all ?? 0,
+              excepted,
+            },
+    };
   }
 
   /**
@@ -414,18 +467,34 @@ export class CodeClarityClient {
     parts: string[],
     query: Record<string, string> = {},
   ): Promise<T[]> {
-    const items: T[] = [];
-    for (let page = 0; ; page++) {
-      const answer = await this.get<Page<T>>(parts, {
-        ...query,
-        page: String(page),
-        entries_per_page: "100",
-      });
+    const { items } = await this.pages<Page<T>>(parts, query);
+    return items;
+  }
+
+  /**
+   * Reads every page of a paginated route of the organization, keeping the first page for what it says beside its items
+   * @throws {ApiError} If the API answers with an error status
+   *
+   * @param parts The path segments after /org/{organizationId}
+   * @param query The query parameters, without page and entries_per_page
+   * @returns the items of every page in the API's order, and the first page
+   */
+  private async pages<P extends Page<unknown>>(
+    parts: string[],
+    query: Record<string, string> = {},
+  ): Promise<{ items: P["data"]; first: P }> {
+    const pageQuery = (page: number): Record<string, string> => ({
+      ...query,
+      page: String(page),
+      entries_per_page: "100",
+    });
+    const first = await this.get<P>(parts, pageQuery(0));
+    const items = [...first.data];
+    for (let page = 1; page < first.total_pages; page++) {
+      const answer = await this.get<P>(parts, pageQuery(page));
       items.push(...answer.data);
-      if (page + 1 >= answer.total_pages) {
-        return items;
-      }
     }
+    return { items, first };
   }
 
   /**

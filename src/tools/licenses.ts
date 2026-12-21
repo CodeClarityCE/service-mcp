@@ -29,18 +29,27 @@ export class ListLicensesTool extends AnalysisResultsTool {
       "list_licenses",
       {
         description:
-          "List the licenses of a project's dependencies, each with the dependencies under it: the policy violations first, then the most used. By default reads the project's most recent ended analysis, and every workspace of it unless workspace names one.",
-        inputSchema: z.object(AnalysisResultsTool.targetInput),
+          "List the licenses of a project's dependencies, each with the dependencies under it: the policy violations first, then the most used, up to limit. By default reads the project's most recent ended analysis, and every workspace of it unless workspace names one.",
+        inputSchema: z.object({
+          ...AnalysisResultsTool.targetInput,
+          ...AnalysisResultsTool.limitInput,
+        }),
         outputSchema: z.object({
           analysis_id: z
             .string()
             .describe("the analysis the licenses come from"),
           workspaces: z.array(z.string()).describe("the workspaces read"),
+          total: z
+            .number()
+            .describe(
+              "how many distinct licenses the workspaces have, before limit",
+            ),
           licenses: z.array(licenseSchema),
+          ...AnalysisResultsTool.truncatedOutput,
         }),
         annotations: this.annotations("List licenses"),
       },
-      async ({ project_id, analysis_id, workspace }) => {
+      async ({ project_id, analysis_id, workspace, limit }) => {
         const analysis = await this.endedAnalysis(project_id, analysis_id);
         const workspaces = await this.workspaces(
           project_id,
@@ -77,10 +86,13 @@ export class ListLicensesTool extends AnalysisResultsTool {
               Number(left.compliance_violation) ||
             right.dependencies.length - left.dependencies.length,
         );
+        const { rows, truncated } = this.capped(ordered, limit);
         return this.result({
           analysis_id: analysis.id,
           workspaces,
-          licenses: ordered,
+          total: licenses.size,
+          licenses: rows,
+          truncated,
         });
       },
     );

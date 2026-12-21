@@ -40,6 +40,8 @@ describe("list_analyses", () => {
       "http://cc.test/api/org/org-1/projects/p1/analyses?page=0&entries_per_page=100",
     );
     expect(result.structuredContent).toEqual({
+      total: 2,
+      truncated: false,
       analyses: [
         {
           id: "a2",
@@ -59,6 +61,41 @@ describe("list_analyses", () => {
         },
       ],
     });
+  });
+
+  it("keeps the most recent analyses up to limit", async () => {
+    const { client } = await connect(
+      200,
+      JSON.stringify({
+        data: [older, newer],
+        page: 0,
+        total_pages: 1,
+        total_entries: 2,
+      }),
+    );
+
+    const result = await client.callTool({
+      name: "list_analyses",
+      arguments: { project_id: "p1", limit: 1 },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: 2,
+      truncated: true,
+      analyses: [{ id: "a2" }],
+    });
+  });
+
+  it("refuses a limit above 500", async () => {
+    const { client, urls } = await connect(200, "{}");
+
+    const result = await client.callTool({
+      name: "list_analyses",
+      arguments: { project_id: "p1", limit: 501 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(urls).toEqual([]);
   });
 
   it("names the project when the API refuses it", async () => {
