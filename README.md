@@ -54,18 +54,19 @@ Every tool only reads, and returns a summary of the API's answer:
 | `list_analyses`      | a project's analyses, the most recent first: status, branch, tag, failure reason                          |
 | `get_findings`       | an analysis's vulnerabilities, the most serious first, down to `min_severity`, and its malicious packages |
 | `list_licenses`      | an analysis's licenses and the dependencies under each, the policy violations first                       |
+| `list_dependencies`  | an analysis's dependencies, the direct ones first: latest version, deprecation, license, workspaces       |
 | `explain_dependency` | one dependency: license, latest version, vulnerabilities and the import paths to it                       |
 | `fix_next`           | the organization's upgrades that fix the most first, each with its command                                |
 | `get_vulnerability`  | one vulnerability: severity, EPSS, CISA listing, fixed versions and the projects it hits                  |
 
-`get_findings`, `list_licenses` and `explain_dependency` take a `project_id`, and read its most recent ended
-analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and one per
-nested project, unless `workspace` names one. They read up to four workspaces at once.
+`get_findings`, `list_licenses`, `list_dependencies` and `explain_dependency` take a `project_id`, and read its most
+recent ended analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and
+one per nested project, unless `workspace` names one. They read up to four workspaces at once.
 
-`list_projects`, `list_analyses`, `get_findings` and `list_licenses` return at most `limit` rows (50 by default, at
-most 500), so a large organization or monorepo does not fill the assistant's context. They say `truncated: true`
-when the limit left some out, and `total` counts them all. `get_findings` keeps every malicious package whatever the
-limit.
+`list_projects`, `list_analyses`, `get_findings`, `list_licenses` and `list_dependencies` return at most `limit` rows
+(50 by default, at most 500), so a large organization or monorepo does not fill the assistant's context. They say
+`truncated: true` when the limit left some out, and `total` counts them all. `get_findings` keeps every malicious
+package whatever the limit.
 
 Like the web app, `get_findings` leaves out the findings an exception covers, that another source contradicts or that
 every source retired. Its `hidden` output counts them per reason, so an empty list does not read as a clean project,
