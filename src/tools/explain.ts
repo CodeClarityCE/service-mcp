@@ -71,24 +71,28 @@ export class ExplainDependencyTool extends AnalysisResultsTool {
           analysis.id,
           workspace,
         );
-        const found: { workspace: string; details: Dependency }[] = [];
-        for (const readWorkspace of workspaces) {
-          const details = await this.client
-            .dependency(project_id, analysis.id, readWorkspace, dependency)
-            .catch((error: unknown) => {
-              // Another workspace may have it; only a lone workspace says it is missing.
-              if (workspace === undefined && this.isMissing(error)) {
-                return undefined;
-              }
-              throw this.readError(
-                `dependency ${dependency} of analysis ${analysis.id}`,
-                error,
-              );
-            });
-          if (details !== undefined) {
-            found.push({ workspace: readWorkspace, details });
-          }
-        }
+        const reads = await this.readEachWorkspace(
+          workspaces,
+          async (readWorkspace) => ({
+            workspace: readWorkspace,
+            details: await this.client
+              .dependency(project_id, analysis.id, readWorkspace, dependency)
+              .catch((error: unknown) => {
+                // Another workspace may have it; only a lone workspace says it is missing.
+                if (workspace === undefined && this.isMissing(error)) {
+                  return undefined;
+                }
+                throw this.readError(
+                  `dependency ${dependency} of analysis ${analysis.id}`,
+                  error,
+                );
+              }),
+          }),
+        );
+        const found = reads.filter(
+          (read): read is { workspace: string; details: Dependency } =>
+            read.details !== undefined,
+        );
         const [explained, ...others] = found;
         if (explained === undefined) {
           throw new Error(
