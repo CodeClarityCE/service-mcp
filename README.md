@@ -58,6 +58,7 @@ Every tool only reads, and returns a summary of the API's answer:
 | `explain_dependency` | one dependency: license, latest version, vulnerabilities and the import paths to it                       |
 | `fix_next`           | the organization's upgrades that fix the most first, each with its command                                |
 | `get_vulnerability`  | one vulnerability: severity, EPSS, CISA listing, fixed versions and the projects it hits                  |
+| `get_vex`            | a project's VEX statements: affected or not, and the exception that covers each, if any                   |
 
 `get_findings`, `list_licenses`, `list_dependencies` and `explain_dependency` take a `project_id`, and read its most
 recent ended analysis unless `analysis_id` names another one, and every workspace of it, such as `.` for the root and
@@ -67,6 +68,9 @@ one per nested project, unless `workspace` names one. They read up to four works
 (50 by default, at most 500), so a large organization or monorepo does not fill the assistant's context. They say
 `truncated: true` when the limit left some out, and `total` counts them all. `get_findings` keeps every malicious
 package whatever the limit.
+
+`get_vex` summarizes the OpenVEX document the instance exports for a project: one statement per vulnerable package
+version, the ones an exception covers first, up to `limit`. It is how an assistant reads why a finding is hidden.
 
 Like the web app, `get_findings` leaves out the findings an exception covers, that another source contradicts or that
 every source retired. Its `hidden` output counts them per reason, so an empty list does not read as a clean project,

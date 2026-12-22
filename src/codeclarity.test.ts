@@ -91,6 +91,24 @@ describe("CodeClarityClient", () => {
     );
   });
 
+  it("exports a project's VEX document as OpenVEX", async () => {
+    const api = await fakeApi(
+      200,
+      '{"author":"CodeClarity","timestamp":"2026-12-22T10:00:00Z","statements":[]}',
+    );
+
+    const document = await new CodeClarityClient(
+      api.url,
+      "org-1",
+      "ccot_test",
+    ).vex("p1", "a1");
+
+    expect(document.statements).toEqual([]);
+    expect(api.requests[0]?.url).toBe(
+      "/org/org-1/projects/p1/vex?format=openvex&analysis_id=a1",
+    );
+  });
+
   it("keeps the API's error message", async () => {
     const api = await fakeApi(
       403,

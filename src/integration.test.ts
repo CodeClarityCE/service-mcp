@@ -145,6 +145,21 @@ describe.skipIf(!configured)("every tool, on a real instance", () => {
     ).toContain(target.dependency);
   });
 
+  it("get_vex states the project's vulnerabilities", async () => {
+    const vex = (await call(client, "get_vex", {
+      project_id: target.projectId,
+      limit: 500,
+    })) as {
+      total: number;
+      statements: { vulnerability: string; status: string }[];
+    };
+
+    expect(vex.total).toBeGreaterThan(0);
+    expect(
+      vex.statements.map((statement) => statement.vulnerability),
+    ).toContain(target.vulnerabilityId);
+  });
+
   it("explain_dependency explains an affected dependency", async () => {
     const explanation = await call(client, "explain_dependency", {
       project_id: target.projectId,
