@@ -38,6 +38,7 @@ describe("McpApp", () => {
       "explain_dependency",
       "fix_next",
       "get_vulnerability",
+      "get_vex",
     ]);
     await handle.close();
   });

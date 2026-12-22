@@ -8,6 +8,7 @@ import { FixNextTool } from "./fix-next";
 import { ListLicensesTool } from "./licenses";
 import { ListProjectsTool } from "./projects";
 import { type ReadOnlyTool } from "./tool";
+import { GetVexTool } from "./vex";
 import { GetVulnerabilityTool } from "./vulnerability";
 import { WhoamiTool } from "./whoami";
 
@@ -39,6 +40,7 @@ export function createServer(
     new ExplainDependencyTool(client),
     new FixNextTool(client),
     new GetVulnerabilityTool(client),
+    new GetVexTool(client),
   ];
   for (const tool of tools) {
     tool.register(server);
