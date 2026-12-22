@@ -230,6 +230,26 @@ export interface Vulnerability {
   }[];
 }
 
+/** One statement of an OpenVEX document: what the organization says of one vulnerable package version. */
+export interface OpenVexStatement {
+  vulnerability: { name: string; aliases?: string[] };
+  products: { "@id": string; subcomponents?: { "@id": string }[] }[];
+  // affected, or not_affected when an exception says so.
+  status: string;
+  justification?: string;
+  // The exception's statement, when one covers the instance.
+  impact_statement?: string;
+  // What to do: the upgrade that fixes it, or until when a risk is accepted.
+  action_statement?: string;
+}
+
+/** A project's OpenVEX 0.2.0 document, as the API exports it. */
+export interface OpenVexDocument {
+  author: string;
+  timestamp: string;
+  statements: OpenVexStatement[];
+}
+
 /** Reads one organization of one instance with an Organization token. */
 export class CodeClarityClient {
   private readonly baseUrl: string;
@@ -510,6 +530,23 @@ export class CodeClarityClient {
       { show_excepted: "true" },
     );
     return answer.data;
+  }
+
+  /**
+   * Exports a project's VEX document, which states every vulnerability instance and the exception covering it
+   * @throws {ApiError} If the API refuses the token, or the project has no analysis with vulnerability results
+   *
+   * @param projectId The id of the project
+   * @param analysisId One of its analyses, or undefined for the one the API reads by default
+   * @returns the OpenVEX document
+   */
+  async vex(projectId: string, analysisId?: string): Promise<OpenVexDocument> {
+    return this.get<OpenVexDocument>(
+      ["projects", projectId, "vex"],
+      analysisId === undefined
+        ? { format: "openvex" }
+        : { format: "openvex", analysis_id: analysisId },
+    );
   }
 
   /**
